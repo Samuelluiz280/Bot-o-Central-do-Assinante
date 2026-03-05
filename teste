@@ -1,0 +1,179 @@
+// ==UserScript==
+// @name         Botão Central do Assinante - Integrator 6
+// @namespace    http://tampermonkey.net/
+// @version      3.3
+// @description  Robô Completo: Altera Tipo, Motivo, Categoria e faz o Fechamento
+// @match        *://integrator6.alt.com.br/*
+// @match        https://integrator6.acessoline.net.br/*
+// @grant        none
+// ==/UserScript==
+
+(function() {
+    'use strict';
+
+    const delay = ms => new Promise(res => setTimeout(res, ms));
+
+    function clickMudar() {
+        const btn = Array.from(document.querySelectorAll('a.ui-menuitem-link')).find(a => a.textContent.trim()==='Mudar');
+        if(btn) btn.click();
+    }
+
+    function clickMenu(label) {
+        const item = Array.from(document.querySelectorAll('span.ui-menuitem-text')).find(s => s.textContent.trim() === label);
+        if(item) item.click();
+    }
+
+    function clickSpan(text) {
+        const el = Array.from(document.querySelectorAll('span.ng-star-inserted, span.ui-menuitem-text, li.ui-dropdown-item span'))
+            .find(e => e.textContent.trim().toUpperCase() === text.trim().toUpperCase() && e.offsetParent !== null);
+        if(el) el.click();
+    }
+
+    function clickNodeTree(text) {
+        const spans = Array.from(document.querySelectorAll('span.ng-star-inserted, span.ui-treenode-label'));
+        const target = spans.find(s => s.textContent.trim().toUpperCase() === text.trim().toUpperCase() && s.offsetParent !== null);
+        if (target) {
+            const linha = target.closest('.ui-treenode-content') || target;
+            linha.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+            linha.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+            linha.click();
+            return true;
+        }
+        return false;
+    }
+
+    function clickSalvar() {
+        const btn = document.querySelector('div.modal-footer button.btn-success') || document.querySelector('button.btn-success') || Array.from(document.querySelectorAll('span')).find(s => s.textContent.trim() === 'SALVAR');
+        if(btn) btn.click();
+    }
+
+    function clickDropdownVisivel() {
+        const triggers = Array.from(document.querySelectorAll('.ui-dropdown-trigger'));
+        const activeTrigger = triggers.reverse().find(t => t.offsetParent !== null);
+        if(activeTrigger) activeTrigger.click();
+    }
+
+    function preencherDescricao(texto) {
+        const textareas = document.querySelectorAll('textarea');
+        const activeTextarea = Array.from(textareas).find(ta => ta.offsetParent !== null);
+        if (activeTextarea) {
+            activeTextarea.value = texto;
+            activeTextarea.dispatchEvent(new Event('input', { bubbles: true }));
+            activeTextarea.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    }
+
+    function clickByXPath(xpath) {
+        try {
+            const el = document.evaluate(xpath, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+            if (el) el.click();
+        } catch(e) {
+            console.warn("Elemento do XPath não encontrado.");
+        }
+    }
+
+    function clicarBotaoFinalizar(texto) {
+        const elementos = Array.from(document.querySelectorAll('button, span, div.ui-button-text'));
+        const alvo = elementos.find(el => el.textContent.trim().toUpperCase() === texto.trim().toUpperCase() && el.offsetParent !== null);
+
+        if (alvo) {
+            alvo.click();
+            const botaoPai = alvo.closest('button');
+            if (botaoPai) botaoPai.click();
+            return true;
+        }
+        return false;
+    }
+
+    // --- A ROTINA DE FECHAMENTO COMPLETA ---
+    async function executarFechamentoRapido() {
+        console.log("⚡ Iniciando Robô de Fechamento...");
+
+        // 1. ALTERAR O TIPO
+        clickMudar(); await delay(400);
+        clickMenu('Tipo'); await delay(1500);
+        clickNodeTree('SAC - FINANCEIRO'); await delay(1000);
+        clickSalvar(); await delay(1500);
+
+        // 2. ALTERAR O MOTIVO
+        clickMudar(); await delay(400);
+        clickMenu('Motivo'); await delay(1000);
+        clickDropdownVisivel(); await delay(500);
+        clickSpan('SAC - Financeiro - Central do Assinante'); await delay(500);
+        clickSalvar(); await delay(1500);
+
+        // 3. ALTERAR A CATEGORIA
+        clickMudar(); await delay(400);
+        clickMenu('Categoria'); await delay(500);
+        clickMenu('Financeiro'); await delay(1500);
+
+        // 4. ABRIR TELA DE FECHAR ATENDIMENTO
+        const btnAbrirFechar = Array.from(document.querySelectorAll('a.ui-menuitem-link, span, a')).find(el => el.textContent.trim() === 'Fechar Atendimento');
+        if(btnAbrirFechar) {
+            btnAbrirFechar.click();
+            await delay(1500);
+
+            // 5. PREENCHER DADOS DO FECHAMENTO
+            clickDropdownVisivel();
+            await delay(800);
+
+            clickByXPath('//*[@id="conteudo-site"]/div/div/elite-atendimento/p-dialog/div/div[2]/elite-itens-fechar-att/div[1]/div[2]/elite-ifa-dados/fieldset/form/div[1]/div[1]/div/div[4]/p-dropdown/div/div[3]/div/ul/p-dropdownitem[118]/li/span');
+            await delay(500);
+
+            preencherDescricao('OK');
+            await delay(800);
+
+            // 6. CLICAR EM FINALIZAR
+            const clicou = clicarBotaoFinalizar('FINALIZAR');
+            if (clicou) {
+                console.log("✅ Atendimento fechado e finalizado com sucesso!");
+            }
+        }
+    }
+
+    // --- INJETAR O BOTÃO NA TELA ---
+    function injetarBotao() {
+        if (document.getElementById('btn-fechamento-magico')) return;
+
+        // Procura exatamente o botão de Vincular Atendimento
+        const elementos = Array.from(document.querySelectorAll('span, a'));
+        const refVincular = elementos.find(el => el.textContent.trim() === 'Vincular Atendimento');
+
+        if (refVincular) {
+            const containerPai = refVincular.closest('li');
+            if(!containerPai) return;
+
+            const novoBotaoLi = document.createElement('li');
+            novoBotaoLi.id = 'btn-fechamento-magico';
+
+            // Alinhamento perfeito para a barra de menu
+            novoBotaoLi.style.cssText = 'display: inline-flex; align-items: center; margin-right: 10px; margin-left: 10px; cursor: pointer;';
+
+            novoBotaoLi.innerHTML = `
+                <div style="background: linear-gradient(135deg, #0056b3 0%, #009dff 100%); color: white; padding: 5px 15px; border-radius: 20px; font-weight: bold; font-family: Arial, sans-serif; box-shadow: 0 4px 6px rgba(0,0,0,0.15); transition: all 0.2s ease; font-size: 13px;">
+                    ⚡ Central do Assinante
+                </div>
+            `;
+
+            novoBotaoLi.onmouseover = () => {
+                const div = novoBotaoLi.querySelector('div');
+                div.style.transform = 'translateY(-2px)';
+                div.style.boxShadow = '0 6px 8px rgba(0,0,0,0.2)';
+                div.style.background = 'linear-gradient(135deg, #004494 0%, #0088ff 100%)';
+            };
+            novoBotaoLi.onmouseout = () => {
+                const div = novoBotaoLi.querySelector('div');
+                div.style.transform = 'translateY(0)';
+                div.style.boxShadow = '0 4px 6px rgba(0,0,0,0.15)';
+                div.style.background = 'linear-gradient(135deg, #0056b3 0%, #009dff 100%)';
+            };
+
+            novoBotaoLi.onclick = executarFechamentoRapido;
+
+            // Insere o botão EXATAMENTE ANTES do "Vincular Atendimento", mantendo eles lado a lado
+            containerPai.parentNode.insertBefore(novoBotaoLi, containerPai);
+        }
+    }
+
+    setInterval(injetarBotao, 2000);
+})();
